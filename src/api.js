@@ -1,52 +1,38 @@
 import axios from "axios";
 
-// 本地开发用（.env 里配置 VITE_API_BASE=http://127.0.0.1:8000）
-const API_BASE = import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000";
+// GitHub Pages 会把 public/* 原样发布到站点根目录（带 base 前缀）
+// import.meta.env.BASE_URL 在你的项目里就是 "/fertility-dashboard/"
+const BASE_URL = import.meta.env.BASE_URL || "/";
 
-// GitHub Pages 最简单判断：域名包含 github.io
-const IS_PAGES = window.location.hostname.includes("github.io");
+// 你如果本地有后端，仍然可以走后端；如果没配，就走静态 JSON（用于 GitHub Pages）
+const API_BASE = import.meta.env.VITE_API_BASE; // 例如 http://127.0.0.1:8000
+const isGithubPages = typeof window !== "undefined" && window.location.hostname.endsWith("github.io");
 
-// 静态 JSON 的路径（要加 BASE_URL，适配 base: "/fertility-dashboard/"）
-function staticUrl(path) {
-  return `${import.meta.env.BASE_URL}${path}`; // BASE_URL 自带末尾 /
-}
+// 生产部署（GitHub Pages）优先用静态文件；本地开发默认用后端
+const useStatic = isGithubPages || !API_BASE;
 
 const http = axios.create({
-  baseURL: API_BASE,
+  baseURL: API_BASE || "",
   timeout: 30000,
 });
 
 export function getPing() {
-  if (IS_PAGES) {
-    // 线上静态展示时，ping 没意义，给个“假的 ok”
-    return Promise.resolve({ data: { msg: "ok (static mode)" } });
-  }
+  if (useStatic) return Promise.resolve({ data: { ok: true, mode: "static" } });
   return http.get("/ping");
 }
 
 export function getFilters() {
-  if (IS_PAGES) {
-    // 线上展示：读静态 filters.json；没有也能跑（返回空筛选）
-    return axios
-      .get(staticUrl("demo/filters.json"))
-      .catch(() => ({
-        data: { years: [], countries: [], indicators: [], ageGroups: [] },
-      }));
-  }
+  if (useStatic) return axios.get(`${BASE_URL}filters.json`);
   return http.get("/filters");
 }
 
 /**
  * params 可传：
  * { topN, year, countries, indicators, age_groups }
- * 其中 countries/indicators/age_groups 都用英文逗号拼接字符串
+ * 静态模式下 params 只是“形式上保留”，实际读 charts.json
  */
 export function getCharts(params = {}) {
-  if (IS_PAGES) {
-    // 线上展示：读静态 charts.json，不依赖后端
-    return axios.get(staticUrl("demo/charts.json"));
-  }
+  if (useStatic) return axios.get(`${BASE_URL}charts.json`);
   return http.get("/charts", { params });
 }
-
 
